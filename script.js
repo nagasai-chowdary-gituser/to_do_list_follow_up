@@ -12,6 +12,33 @@
 
   const STORAGE_KEY = 'my_todo_list_goals';
 
+  // ===== Storage Availability Check =====
+
+  function isStorageAvailable() {
+    try {
+      const testKey = '__storage_test__';
+      localStorage.setItem(testKey, 'test');
+      const result = localStorage.getItem(testKey);
+      localStorage.removeItem(testKey);
+      return result === 'test';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const storageAvailable = isStorageAvailable();
+
+  // Show warning if storage is not available
+  if (!storageAvailable) {
+    const banner = document.createElement('div');
+    banner.style.cssText =
+      'position:fixed;top:0;left:0;right:0;z-index:99999;background:#ff4444;color:#fff;' +
+      'text-align:center;padding:12px 16px;font-family:Inter,sans-serif;font-size:14px;font-weight:600;';
+    banner.textContent =
+      '⚠️ Storage is not available! Your goals will NOT be saved. Please open this page via a local server (e.g. Live Server) instead of double-clicking the file.';
+    document.body.prepend(banner);
+  }
+
   // State
   let goals = loadGoals();
   let tempTasks = [];
@@ -53,14 +80,46 @@
   }
 
   function loadGoals() {
+    if (!storageAvailable) return [];
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch { return []; }
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error('[To-Do] Failed to load goals:', e);
+      return [];
+    }
   }
 
   function saveGoals() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
+    if (!storageAvailable) return;
+    try {
+      const data = JSON.stringify(goals);
+      localStorage.setItem(STORAGE_KEY, data);
+
+      // Verify the save actually worked
+      const verify = localStorage.getItem(STORAGE_KEY);
+      if (verify !== data) {
+        console.error('[To-Do] Save verification FAILED — data mismatch!');
+      }
+    } catch (e) {
+      console.error('[To-Do] Failed to save goals:', e);
+      alert('⚠️ Could not save your goals! Your browser may be blocking storage. Try using a local server (e.g. VS Code Live Server).');
+    }
   }
+
+  // Auto-save before page unload (closing/navigating away)
+  window.addEventListener('beforeunload', function () {
+    saveGoals();
+  });
+
+  // Periodic auto-save every 30 seconds as a safety net
+  setInterval(function () {
+    if (goals.length > 0) {
+      saveGoals();
+    }
+  }, 30000);
 
   function pct(goal) {
     if (!goal.tasks.length) return 0;
