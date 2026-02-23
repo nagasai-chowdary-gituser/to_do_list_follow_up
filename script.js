@@ -1,0 +1,312 @@
+/**
+ * ============================================================
+ * My To-Do List — Production-Ready Vanilla JS
+ * ============================================================
+ * Features: Goal CRUD, task management, completion tracking,
+ * localStorage persistence, and efficient DOM rendering.
+ * ============================================================
+ */
+
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'my_todo_list_goals';
+
+  // State
+  let goals = loadGoals();
+  let tempTasks = [];
+  let selectedType = 'today';
+  let activeGoalId = null;
+
+  // DOM
+  const $ = (s) => document.querySelector(s);
+  const landingView = $('#landingView');
+  const detailView = $('#detailView');
+  const todayGoals = $('#todayGoals');
+  const longtermGoals = $('#longtermGoals');
+  const todayEmpty = $('#todayEmpty');
+  const longtermEmpty = $('#longtermEmpty');
+  const todayCount = $('#todayCount');
+  const longtermCount = $('#longtermCount');
+  const statTotal = $('#statTotal');
+  const statCompleted = $('#statCompleted');
+  const statProgress = $('#statProgress');
+  const modalOverlay = $('#modalOverlay');
+  const taskInput = $('#taskInput');
+  const addTaskBtn = $('#addTaskBtn');
+  const taskListPreview = $('#taskListPreview');
+  const goalNameInput = $('#goalNameInput');
+  const typeToday = $('#typeToday');
+  const typeLongterm = $('#typeLongterm');
+  const createGoalBtn = $('#createGoalBtn');
+  const detailGoalName = $('#detailGoalName');
+  const detailBadge = $('#detailBadge');
+  const detailPercent = $('#detailPercent');
+  const detailInfo = $('#detailInfo');
+  const detailProgressFill = $('#detailProgressFill');
+  const detailTaskList = $('#detailTaskList');
+
+  // ===== Helpers =====
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function loadGoals() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    } catch { return []; }
+  }
+
+  function saveGoals() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
+  }
+
+  function pct(goal) {
+    if (!goal.tasks.length) return 0;
+    return Math.round(goal.tasks.filter(t => t.done).length / goal.tasks.length * 100);
+  }
+
+  function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  // ===== Stats =====
+
+  function updateStats() {
+    const total = goals.length;
+    const done = goals.filter(g => pct(g) === 100).length;
+    const avg = total ? Math.round(goals.reduce((a, g) => a + pct(g), 0) / total) : 0;
+    statTotal.textContent = total;
+    statCompleted.textContent = done;
+    statProgress.textContent = avg + '%';
+  }
+
+  // ===== Render Landing =====
+
+  function renderLanding() {
+    const tList = goals.filter(g => g.type === 'today');
+    const lList = goals.filter(g => g.type === 'longterm');
+
+    todayGoals.querySelectorAll('.goal-card').forEach(c => c.remove());
+    longtermGoals.querySelectorAll('.goal-card').forEach(c => c.remove());
+
+    todayCount.textContent = tList.length;
+    longtermCount.textContent = lList.length;
+
+    if (tList.length) {
+      todayEmpty.style.display = 'none';
+      tList.forEach((g, i) => todayGoals.appendChild(makeCard(g, i)));
+    } else {
+      todayEmpty.style.display = '';
+    }
+
+    if (lList.length) {
+      longtermEmpty.style.display = 'none';
+      lList.forEach((g, i) => longtermGoals.appendChild(makeCard(g, i)));
+    } else {
+      longtermEmpty.style.display = '';
+    }
+
+    updateStats();
+  }
+
+  function makeCard(goal, idx) {
+    const p = pct(goal);
+    const total = goal.tasks.length;
+    const done = goal.tasks.filter(t => t.done).length;
+
+    const card = document.createElement('div');
+    card.className = 'goal-card';
+    card.style.animationDelay = (idx * 0.06) + 's';
+
+    card.innerHTML = `
+      <div class="card-row-1">
+        <span class="card-name">${esc(goal.name)}</span>
+        <span class="badge ${goal.type}">${goal.type === 'today' ? '☀️ Today' : '🎯 Long Term'}</span>
+        <button class="btn-delete" title="Delete">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+      </div>
+      <div class="card-row-2">
+        <span>${done} / ${total} tasks</span>
+        <span class="card-pct">${p}%</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill${p === 100 ? ' complete' : ''}" style="width:${p}%"></div>
+      </div>
+    `;
+
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-delete')) return;
+      openDetail(goal.id);
+    });
+
+    card.querySelector('.btn-delete').addEventListener('click', (e) => {
+      e.stopPropagation();
+      goals = goals.filter(g => g.id !== goal.id);
+      saveGoals();
+      renderLanding();
+    });
+
+    return card;
+  }
+
+  // ===== Detail View =====
+
+  function openDetail(id) {
+    const goal = goals.find(g => g.id === id);
+    if (!goal) return;
+    activeGoalId = id;
+    landingView.classList.add('hidden');
+    detailView.classList.add('active');
+    renderDetail(goal);
+  }
+
+  function renderDetail(goal) {
+    const p = pct(goal);
+    const total = goal.tasks.length;
+    const done = goal.tasks.filter(t => t.done).length;
+
+    detailGoalName.textContent = goal.name;
+    detailBadge.className = 'badge ' + goal.type;
+    detailBadge.textContent = goal.type === 'today' ? '☀️ Today' : '🎯 Long Term';
+    detailPercent.textContent = p + '%';
+    detailInfo.textContent = `${done} / ${total} tasks completed`;
+    detailProgressFill.style.width = p + '%';
+    detailProgressFill.className = 'bar-fill' + (p === 100 ? ' complete' : '');
+
+    detailTaskList.innerHTML = '';
+    goal.tasks.forEach((task, i) => {
+      const li = document.createElement('li');
+      li.className = 'task-item' + (task.done ? ' completed' : '');
+      li.style.animationDelay = (i * 0.05) + 's';
+      li.innerHTML = `
+        <span class="task-check">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </span>
+        <span class="task-text">${esc(task.text)}</span>
+      `;
+      li.addEventListener('click', () => {
+        goal.tasks[i].done = !goal.tasks[i].done;
+        saveGoals();
+        renderDetail(goal);
+      });
+      detailTaskList.appendChild(li);
+    });
+  }
+
+  function closeDetail() {
+    activeGoalId = null;
+    detailView.classList.remove('active');
+    landingView.classList.remove('hidden');
+    renderLanding();
+  }
+
+  // ===== Modal =====
+
+  function openModal() {
+    tempTasks = [];
+    selectedType = 'today';
+    taskInput.value = '';
+    goalNameInput.value = '';
+    taskListPreview.innerHTML = '';
+    typeToday.classList.add('active');
+    typeLongterm.classList.remove('active');
+    updateCreateBtn();
+    modalOverlay.classList.add('active');
+    setTimeout(() => goalNameInput.focus(), 300);
+  }
+
+  function closeModal() {
+    modalOverlay.classList.remove('active');
+  }
+
+  function addTask() {
+    const text = taskInput.value.trim();
+    if (!text) return;
+    tempTasks.push(text);
+    taskInput.value = '';
+    taskInput.focus();
+    renderPreview();
+    updateCreateBtn();
+  }
+
+  function removeTask(i) {
+    tempTasks.splice(i, 1);
+    renderPreview();
+    updateCreateBtn();
+  }
+
+  function renderPreview() {
+    taskListPreview.innerHTML = '';
+    tempTasks.forEach((t, i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <span class="task-num">${i + 1}</span>
+        <span class="task-label">${esc(t)}</span>
+        <button class="btn-remove" title="Remove">✕</button>
+      `;
+      li.querySelector('.btn-remove').addEventListener('click', () => removeTask(i));
+      taskListPreview.appendChild(li);
+    });
+  }
+
+  function updateCreateBtn() {
+    createGoalBtn.disabled = !(goalNameInput.value.trim() && tempTasks.length);
+  }
+
+  function createGoal() {
+    const name = goalNameInput.value.trim();
+    if (!name || !tempTasks.length) return;
+    goals.push({
+      id: uid(),
+      name,
+      type: selectedType,
+      tasks: tempTasks.map(t => ({ text: t, done: false })),
+    });
+    saveGoals();
+    closeModal();
+    renderLanding();
+  }
+
+  // ===== Events =====
+
+  $('#openCreatorBtn').addEventListener('click', openModal);
+
+  modalOverlay.addEventListener('click', (e) => {
+    if (e.target === modalOverlay) closeModal();
+  });
+
+  addTaskBtn.addEventListener('click', addTask);
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addTask(); }
+  });
+
+  goalNameInput.addEventListener('input', updateCreateBtn);
+
+  typeToday.addEventListener('click', () => {
+    selectedType = 'today';
+    typeToday.classList.add('active');
+    typeLongterm.classList.remove('active');
+  });
+
+  typeLongterm.addEventListener('click', () => {
+    selectedType = 'longterm';
+    typeLongterm.classList.add('active');
+    typeToday.classList.remove('active');
+  });
+
+  createGoalBtn.addEventListener('click', createGoal);
+  $('#backBtn').addEventListener('click', closeDetail);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalOverlay.classList.contains('active')) closeModal();
+  });
+
+  // Init
+  renderLanding();
+
+})();
