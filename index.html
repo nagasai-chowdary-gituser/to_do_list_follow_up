@@ -132,12 +132,32 @@
                 <div class="detail-meta" id="detailInfo">0 / 0 tasks completed</div>
             </div>
 
+            <!-- Filter Tabs -->
+            <div class="filter-bar" id="filterBar">
+                <button class="filter-btn active" data-filter="all" id="filterAll">All</button>
+                <button class="filter-btn" data-filter="pending" id="filterPending">Pending</button>
+                <button class="filter-btn" data-filter="completed" id="filterCompleted">Completed</button>
+            </div>
+
+            <!-- Add Task Inline -->
+            <div class="detail-add-task-row" id="detailAddTaskRow">
+                <input type="text" class="input" id="detailTaskInput" placeholder="Add a new task…" maxlength="120"
+                    autocomplete="off" />
+                <button class="btn-add" id="detailAddTaskBtn" title="Add task">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                        stroke-linecap="round">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                </button>
+            </div>
+
             <div class="tasks-header">Tasks</div>
             <ul class="tasks-list" id="detailTaskList"></ul>
         </div>
     </div>
 
-    <!-- ========== MODAL ========== -->
+    <!-- ========== CREATE GOAL MODAL ========== -->
     <div class="modal-backdrop" id="modalOverlay">
         <div class="modal" id="modalPanel">
             <div class="modal-bar"></div>
@@ -171,6 +191,25 @@
             <button class="btn-create" id="createGoalBtn" disabled>Create Goal</button>
         </div>
     </div>
+
+    <!-- ========== EDIT TASK MODAL ========== -->
+    <div class="modal-backdrop" id="editModalOverlay">
+        <div class="modal modal-sm" id="editModalPanel">
+            <div class="modal-bar"></div>
+            <h3 class="modal-heading">Edit Task</h3>
+            <p class="modal-desc">Update the task content below.</p>
+            <label class="label">Task Name</label>
+            <input type="text" class="input" id="editTaskInput" placeholder="Task content…" maxlength="120"
+                autocomplete="off" />
+            <div class="edit-modal-actions">
+                <button class="btn-cancel" id="editCancelBtn">Cancel</button>
+                <button class="btn-create" id="editSaveBtn">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== TOAST CONTAINER ========== -->
+    <div id="toastContainer" class="toast-container"></div>
 
     <script src="script.js"></script>
 </body>
