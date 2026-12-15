@@ -12,6 +12,7 @@
   'use strict';
 
   const STORAGE_KEY = 'my_todo_list_goals';
+  const DAY_KEY = 'my_todo_list_last_day';
 
   // ===== Storage Availability Check =====
 
@@ -104,15 +105,55 @@
 
   // ===== Toast Notifications =====
 
-  function showToast(message, type = 'info') {
+  function showToast(message, type = 'info', action) {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.textContent = message;
-    toastContainer.appendChild(toast);
-    setTimeout(() => {
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    toast.appendChild(msg);
+
+    const dismiss = () => {
+      if (toast.classList.contains('out')) return;
       toast.classList.add('out');
       setTimeout(() => toast.remove(), 300);
-    }, 2500);
+    };
+
+    if (action) {
+      const btn = document.createElement('button');
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => { action.onClick(); dismiss(); });
+      toast.appendChild(btn);
+    }
+
+    toastContainer.appendChild(toast);
+    setTimeout(dismiss, action ? 6000 : 2500);
+  }
+
+  // ===== Undo (snapshot of all goals before a destructive change) =====
+
+  function snapshot() {
+    return JSON.stringify(goals);
+  }
+
+  function undoAction(snap) {
+    return {
+      label: 'Undo',
+      onClick: () => {
+        goals = JSON.parse(snap);
+        saveTodos();
+        refreshView();
+        showToast('Restored', 'success');
+      },
+    };
+  }
+
+  // Re-render whatever screen is currently open
+  function refreshView() {
+    const goal = activeGoalId && goals.find(g => g.id === activeGoalId);
+    if (goal) renderDetail(goal);
+    else if (activeGoalId) closeDetail();
+    else renderTodos();
   }
 
   // ===== localStorage: loadTodos / saveTodos =====
@@ -182,8 +223,10 @@
   // ===== Render Landing (renderTodos for landing) =====
 
   function renderTodos() {
-    const tList = goals.filter(g => g.type === 'today');
-    const lList = goals.filter(g => g.type === 'longterm');
+    // Finished goals (100%) sink to the bottom; order is otherwise kept
+    const byDone = (a, b) => (pct(a) === 100) - (pct(b) === 100);
+    const tList = goals.filter(g => g.type === 'today').sort(byDone);
+    const lList = goals.filter(g => g.type === 'longterm').sort(byDone);
 
     todayGoals.querySelectorAll('.goal-card').forEach(c => c.remove());
     longtermGoals.querySelectorAll('.goal-card').forEach(c => c.remove());
@@ -264,10 +307,11 @@
   }
 
   function deleteTodo(goalId) {
+    const snap = snapshot();
     goals = goals.filter(g => g.id !== goalId);
     saveTodos();
     renderTodos();
-    showToast('Goal deleted', 'info');
+    showToast('Goal deleted', 'info', undoAction(snap));
   }
 
   // ===== toggleComplete =====
@@ -310,10 +354,11 @@
   // ===== Delete Task =====
 
   function deleteTask(goal, taskIndex) {
+    const snap = snapshot();
     goal.tasks.splice(taskIndex, 1);
     saveTodos();
     renderDetail(goal);
-    showToast('Task removed', 'info');
+    showToast('Task removed', 'info', undoAction(snap));
   }
 
   // ===== Add Task to existing goal =====
@@ -354,7 +399,10 @@
     detailProgressFill.className = 'bar-fill' + (p === 100 ? ' complete' : '');
 
     // Apply filter
-    let filteredTasks = goal.tasks.map((t, i) => ({ ...t, originalIndex: i }));
+    // Pending tasks first, completed at the bottom (stable order otherwise)
+    let filteredTasks = goal.tasks
+      .map((t, i) => ({ ...t, originalIndex: i }))
+      .sort((a, b) => a.done - b.done);
     if (activeFilter === 'completed') {
       filteredTasks = filteredTasks.filter(t => t.done);
     } else if (activeFilter === 'pending') {
@@ -584,7 +632,96 @@
     }
   });
 
+  // ===== Daily reset: untick "Today" goals when a new day starts =====
+
+  function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function checkNewDay() {
+    if (!storageAvailable) return;
+    const today = todayStr();
+    const last = localStorage.getItem(DAY_KEY);
+    if (last === today) return;
+    localStorage.setItem(DAY_KEY, today);
+    if (!last) return; // first run: just remember the date
+
+    let changed = false;
+    goals.forEach(g => {
+      if (g.type !== 'today') return;
+      g.tasks.forEach(t => { if (t.done) { t.done = false; changed = true; } });
+    });
+    if (changed) {
+      saveTodos();
+      refreshView();
+      showToast('New day — Today goals reset ☀️', 'success');
+    }
+  }
+
+  // Catch the day change even if the tab stays open overnight
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkNewDay();
+  });
+  setInterval(checkNewDay, 60000);
+
+  // ===== Backup: export / import =====
+
+  function exportBackup() {
+    const data = JSON.stringify({ app: 'my-todo-list', version: 1, exportedAt: new Date().toISOString(), goals }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `todo-backup-${todayStr()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast('Backup downloaded', 'success');
+  }
+
+  function importBackup(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let incoming;
+      try {
+        const parsed = JSON.parse(reader.result);
+        incoming = Array.isArray(parsed) ? parsed : parsed.goals;
+        if (!Array.isArray(incoming)) throw new Error('no goals');
+        incoming = incoming.filter(g =>
+          g && typeof g === 'object' && g.id && g.name && Array.isArray(g.tasks)
+        ).map(g => ({
+          id: String(g.id),
+          name: String(g.name),
+          type: g.type === 'longterm' ? 'longterm' : 'today',
+          tasks: g.tasks
+            .filter(t => t && typeof t.text === 'string')
+            .map(t => ({ text: t.text, done: !!t.done })),
+        }));
+      } catch (e) {
+        showToast('That file is not a valid backup', 'error');
+        return;
+      }
+      if (!confirm(`Replace your current ${goals.length} goal(s) with ${incoming.length} goal(s) from the backup?`)) return;
+      const snap = snapshot();
+      goals = incoming;
+      saveTodos();
+      refreshView();
+      showToast('Backup restored', 'success', undoAction(snap));
+    };
+    reader.readAsText(file);
+  }
+
+  const importFileInput = $('#importFileInput');
+  $('#exportBtn').addEventListener('click', exportBackup);
+  $('#importBtn').addEventListener('click', () => importFileInput.click());
+  importFileInput.addEventListener('change', () => {
+    if (importFileInput.files[0]) importBackup(importFileInput.files[0]);
+    importFileInput.value = '';
+  });
+
   // ===== Init =====
+  checkNewDay();
   renderTodos();
 
 })();
