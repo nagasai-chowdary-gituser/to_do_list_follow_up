@@ -14,6 +14,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
         rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
+    <script>
+        // Apply saved theme before paint to avoid a light flash
+        try {
+            var t = localStorage.getItem('theme');
+            if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        } catch (e) { }
+    </script>
 </head>
 
 <body>
@@ -36,6 +45,21 @@
                     <p class="tagline">Organize your day, achieve your goals</p>
                 </div>
             </div>
+            <div class="top-actions">
+            <button class="btn-theme" id="themeToggleBtn" title="Toggle dark mode" aria-label="Toggle dark mode">
+                <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+                <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="5" />
+                    <line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" />
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                    <line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" />
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                </svg>
+            </button>
             <button class="btn-primary" id="openCreatorBtn">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
                     stroke-linecap="round">
@@ -44,6 +68,7 @@
                 </svg>
                 New Goal
             </button>
+            </div>
         </header>
 
         <!-- Stats -->
@@ -211,6 +236,14 @@
     <!-- ========== TOAST CONTAINER ========== -->
     <div id="toastContainer" class="toast-container"></div>
 
+    <script>
+        document.getElementById('themeToggleBtn').addEventListener('click', function () {
+            var root = document.documentElement;
+            var dark = root.getAttribute('data-theme') !== 'dark';
+            if (dark) root.setAttribute('data-theme', 'dark'); else root.removeAttribute('data-theme');
+            try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) { }
+        });
+    </script>
     <script src="script.js"></script>
 </body>
 
